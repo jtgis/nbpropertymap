@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>nbpropertymap</title>
+    <meta name="description" content="Click any New Brunswick property to see its assessment, civic address, LiDAR elevation, flood risk and nearby wetlands.">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Open+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" crossorigin="" />
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+    <!-- Full-screen map -->
+    <div id="map"></div>
+
+    <!-- Logo / brand -->
+    <div class="map-logo">
+        <svg class="logo-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg>
+        <span>nbpropertymap</span>
+    </div>
+
+    <!-- Left controls -->
+    <div class="left-controls">
+        <button id="btn-reset" class="ctrl-btn" title="Reset view" aria-label="Reset view">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9"/><polyline points="3 3 3 9 9 9"/></svg>
+        </button>
+        <button id="btn-zoom-in" class="ctrl-btn" title="Zoom in" aria-label="Zoom in">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button id="btn-zoom-out" class="ctrl-btn" title="Zoom out" aria-label="Zoom out">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button id="btn-layers" class="ctrl-btn" title="Toggle layers panel" aria-label="Toggle layers panel">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        </button>
+        <button id="btn-locate" class="ctrl-btn" title="My location" aria-label="My location">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4m10-10h-4M2 12h4"/></svg>
+        </button>
+    </div>
+
+    <!-- Search (top right) -->
+    <div class="search-box" role="search">
+        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="search-input" type="search" placeholder="Search address, PAN or location" autocomplete="off" aria-label="Search by civic address, PAN or location" aria-controls="search-results">
+        <button id="search-clear" class="search-clear" aria-label="Clear search" hidden>&times;</button>
+        <ul id="search-results" class="search-results hidden" role="listbox"></ul>
+    </div>
+
+    <!-- Layers panel -->
+    <div id="layers-panel" class="layers-panel hidden">
+        <div class="legend-header">
+            <span class="legend-title">LAYERS</span>
+            <button id="layers-close" class="legend-close-btn" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="legend-section-header" id="toggle-basemap">
+            <span>BASEMAP</span>
+            <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div class="legend-section overlay-section" id="basemap-section">
+            <label class="overlay-opt"><input type="radio" name="basemap" value="street"> Street Map</label>
+            <label class="overlay-opt"><input type="radio" name="basemap" value="imagery" checked> Imagery</label>
+        </div>
+
+        <div class="legend-section-header" id="toggle-property">
+            <span>PROPERTY</span>
+            <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div class="legend-section overlay-section" id="property-section">
+            <label class="overlay-opt"><input type="checkbox" data-layer="parcels" checked> Assessment parcels (PAN) <span class="opt-note">zoom 12+</span></label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="pid"> Property boundaries (PID) <span class="opt-note">zoom 14+</span></label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="addresses"> Civic addresses <span class="opt-note">zoom 16+</span></label>
+        </div>
+
+        <div class="legend-section-header" id="toggle-flood">
+            <span>FLOOD</span>
+            <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div class="legend-section overlay-section" id="flood-section">
+            <label class="overlay-opt"><input type="checkbox" data-layer="f20now"><span class="swatch" style="background:rgb(59,130,246)"></span> 1-in-20 year flood, today</label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="f100now"><span class="swatch" style="background:rgb(96,165,250)"></span> 1-in-100 year flood, today</label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="f20cc"><span class="swatch" style="background:rgb(37,99,235)"></span> 1-in-20 year flood, 2100</label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="f100cc"><span class="swatch" style="background:rgb(147,197,253)"></span> 1-in-100 year flood, 2100</label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="oldflood"> Older local flood hazard maps</label>
+        </div>
+
+        <div class="legend-section-header" id="toggle-wetland">
+            <span>WETLANDS</span>
+            <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div class="legend-section overlay-section" id="wetland-section">
+            <label class="overlay-opt"><input type="checkbox" data-layer="wetland"><span class="swatch" style="background:#14b8a6"></span> Wetlands <span class="opt-note">zoom 12+</span></label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="psw"><span class="swatch" style="background:#84cc16"></span> Provincially significant <span class="opt-note">zoom 11+</span></label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="wetbuffer"> 30 m wetland buffer line <span class="opt-note">zoom 13+</span></label>
+        </div>
+
+        <div class="legend-section-header" id="toggle-lidar">
+            <span>LIDAR</span>
+            <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </div>
+        <div class="legend-section overlay-section" id="lidar-section">
+            <label class="overlay-opt"><input type="checkbox" data-layer="shaded"> Elevation (shaded relief)</label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="hillshade"> Hillshade</label>
+            <label class="overlay-opt"><input type="checkbox" data-layer="slope"> Slope</label>
+        </div>
+    </div>
+
+    <!-- Report panel -->
+    <aside id="report-panel" class="report-panel hidden" aria-hidden="true" aria-labelledby="report-title">
+        <div class="sp-drag-handle"></div>
+        <div class="report-header">
+            <div>
+                <h2 id="report-title">&mdash;</h2>
+                <p id="report-subtitle" class="report-subtitle" hidden></p>
+            </div>
+            <button id="report-close" class="sp-close" aria-label="Close report">&times;</button>
+        </div>
+        <div id="report-body" class="report-body"></div>
+        <div class="report-footer">
+            <button id="report-export" class="report-btn" disabled>Export PDF</button>
+        </div>
+    </aside>
+
+    <!-- Bottom pill bar -->
+    <div class="bottom-bar">
+        <div class="bb-hint" id="bb-hint">Tap a property or search an address</div>
+        <div class="bb-divider"></div>
+        <div class="bb-buttons">
+            <button class="bb-btn active" id="bb-parcel" aria-label="Pick a property">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><rect x="3" y="3" width="18" height="18" rx="1"/><path d="m9 9 6 6"/></svg>
+                <span>parcel</span>
+            </button>
+            <button class="bb-btn" id="bb-draw" aria-label="Draw an area">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="4 8 12 3 20 9 17 20 7 19"/><circle cx="4" cy="8" r="1.5" fill="currentColor"/><circle cx="12" cy="3" r="1.5" fill="currentColor"/><circle cx="20" cy="9" r="1.5" fill="currentColor"/></svg>
+                <span>draw</span>
+            </button>
+            <button class="bb-btn" id="bb-clear" aria-label="Clear selection">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+                <span>clear</span>
+            </button>
+            <button class="bb-btn" id="bb-help" aria-label="Help">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <span>help</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Splash / disclaimer -->
+    <div id="splash-screen" class="splash-overlay" role="dialog" aria-modal="true" aria-labelledby="splash-title">
+        <div class="splash-card">
+            <div class="splash-icon">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg>
+            </div>
+            <h1 class="splash-title" id="splash-title">nbpropertymap</h1>
+            <p class="splash-subtitle">Assessment, address, elevation, flood risk and wetlands for any New Brunswick property</p>
+
+            <div class="splash-notice">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:2px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <p>This is an <strong>unofficial</strong> community project. It reads public provincial maps and is not a survey, a legal description or professional advice.</p>
+            </div>
+
+            <p class="splash-link-label">Continue to this <strong>unofficial</strong> community site:</p>
+            <button id="splash-enter" class="splash-enter-btn splash-enter-blue">Enter nbpropertymap</button>
+
+            <div class="splash-thanks">
+                <p>Made possible by open data from:</p>
+                <div class="splash-providers">
+                    <span><strong>Government of New Brunswick</strong><br>LiDAR elevation, flood hazard maps, wetlands &amp; civic addresses</span>
+                    <span><strong>Service New Brunswick</strong><br>Property parcels and assessment data via GeoNB</span>
+                </div>
+            </div>
+
+            <p class="splash-link-label">Or visit the <strong>official</strong> government site:</p>
+            <a class="splash-official-btn splash-official-neutral" href="https://geonb.snb.ca/" target="_blank" rel="noopener">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                Official GeoNB
+            </a>
+        </div>
+    </div>
+
+    <!-- Help modal -->
+    <div id="help-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="help-title">About</h3>
+                <button class="modal-close" data-close="help-modal" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>Tap any New Brunswick property to see its assessment, civic addresses, ground elevation, flood risk and nearby wetlands, all from public provincial maps. This is an <strong>unofficial</strong> community project.</p>
+
+                <h4>How to Use</h4>
+                <ul>
+                    <li>Zoom in and tap a property, or search by civic address (for example <em>123 Main</em>), PAN or location</li>
+                    <li>The spot you tap is marked; elevation and flood depth "at the spot" are for that point</li>
+                    <li>Tap <strong>draw</strong> to outline any area yourself; tap the first point to finish</li>
+                    <li><strong>Export PDF</strong> saves the map and report</li>
+                    <li>The <strong>Layers</strong> button (left) shows flood areas, wetlands and LiDAR layers</li>
+                </ul>
+
+                <h4>How the numbers are worked out</h4>
+                <ul>
+                    <li><strong>Elevation</strong> comes from the province's 1 m LiDAR bare-earth model, in metres above sea level (CGVD2013). Lowest, highest and average are over the whole parcel.</li>
+                    <li><strong>Flood depth at the spot</strong> is the mapped flood water level minus the ground level there. "Dry" means the water doesn't reach it.</li>
+                    <li><strong>Of the parcel</strong> is the share of the parcel inside each mapped flood.</li>
+                    <li>A <strong>1-in-20 year</strong> flood has a 5% chance of happening in any year; a <strong>1-in-100 year</strong> flood has a 1% chance. The <strong>2100</strong> maps include climate change.</li>
+                    <li><strong>Wetlands</strong> are the province's mapped wetlands. Work within 30 m of a wetland usually needs a Watercourse and Wetland Alteration permit. Unmapped wetlands can still exist.</li>
+                </ul>
+
+                <h4>Data Sources</h4>
+                <ul>
+                    <li><a href="https://geonb.snb.ca/" target="_blank" rel="noopener">GeoNB</a> / Service New Brunswick: assessment parcels (PAN), property boundaries (PID) and assessment data</li>
+                    <li><a href="https://geonb.snb.ca/" target="_blank" rel="noopener">Address New Brunswick</a> (via GeoNB): civic addresses</li>
+                    <li><a href="https://geonb.snb.ca/" target="_blank" rel="noopener">GeoNB LiDAR</a>: 1 m elevation model, hillshade and slope</li>
+                    <li><a href="https://geonb.snb.ca/" target="_blank" rel="noopener">GNB Environment and Local Government</a> (via GeoNB): flood hazard maps and wetlands</li>
+                    <li><a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>: imagery basemap &amp; ArcGIS services</li>
+                    <li><a href="https://www.openstreetmap.org/" target="_blank" rel="noopener">OpenStreetMap</a>: street map tiles</li>
+                </ul>
+
+                <p class="help-disclaimer">This is not a survey, an appraisal or a legal description. Flood and wetland maps are models and can miss or overstate what is on the ground. Property details come from Service New Brunswick and may be out of date. Check with the province or a professional before you buy, build or borrow.</p>
+
+                <p class="help-more">Part of <a href="https://nbapps.ca" target="_blank" rel="noopener">nbapps.ca</a>, a set of free New Brunswick maps. Source code on <a href="https://github.com/jtgis/nbpropertymap" target="_blank" rel="noopener">GitHub</a>.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="toast toast-hidden" role="alert"></div>
+
+    <!-- Libraries -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script src="https://unpkg.com/esri-leaflet@3.0.12/dist/esri-leaflet.js"
+            integrity="sha384-twf8YFpk0FSzm0AmW2GRJjjnqIuQ2y86vZXh2roYI8O+kFbEBjSUDUT6U72w8shL" crossorigin=""></script>
+    <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js" crossorigin=""></script>
+    <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6.5.0/turf.min.js" crossorigin=""></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js" crossorigin=""></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" crossorigin=""></script>
+    <!-- App -->
+    <script src="js/config.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/analysis.js"></script>
+    <script src="js/map.js"></script>
+    <script src="js/search.js"></script>
+    <script src="js/report.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
